@@ -1,0 +1,16 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #e7ede5;
+  background: #111814;
+  font-synthesis: none;
+  line-height: 1.6;
+}
+body { margin: 0; }
+main { max-width: 52rem; margin: 12vh auto; padding: 1.5rem; }
+h1 { font-family: Georgia, serif; font-size: clamp(3.5rem, 12vw, 6rem); margin: 0; }
+h2 { font-size: 1.15rem; }
+.eyebrow { color: #b8d19e; letter-spacing: .12em; text-transform: uppercase; }
+.intro { font-size: 1.2rem; max-width: 36rem; color: #c2cec4; }
+section { margin: 2.5rem 0; padding: 1.5rem; border: 1px solid #52654e; border-radius: .75rem; }
+[role="status"] { color: #c7e7a3; }
+.footnote { color: #b4c2b7; }
