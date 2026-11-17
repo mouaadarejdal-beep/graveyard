@@ -1,4 +1,4 @@
-"""Acquisition contracts and a fixture-test seam; public acquisition stays disabled."""
+"""Shared acquisition and pinned identity inside an owned workspace."""
 
 import re
 import threading
@@ -69,7 +69,7 @@ class _AcquiredRepository:
     _git: GitProcess | None = field(default=None, repr=False, compare=False, kw_only=True)
 
     def analyze_history(self, settings: "HistorySettings") -> "HistoryResult":
-        """Inspect this live fixture lease using the acquisition's existing budget."""
+        """Inspect this live lease using the acquisition's existing budget."""
         from graveyard.git_history import analyze_history
 
         if self._git is None or not self.path.is_dir():
@@ -84,7 +84,7 @@ class AcquisitionController:
         self._active = threading.Lock()
 
     def acquire(self, identity: RepositoryIdentity) -> None:
-        """No production transport is enabled, even for a syntactically valid URL."""
+        """Direct host acquisition is forbidden. Public jobs must enter the Fedora worker."""
         raise AcquisitionError("isolation_unavailable")
 
     @contextmanager
@@ -93,14 +93,20 @@ class AcquisitionController:
         identity: RepositoryIdentity,
         transport: Callable[[GitProcess, Path], None],
         cancellation: threading.Event | None = None,
+        *,
+        _budget: RunBudget | None = None,
     ) -> Iterator[_AcquiredRepository]:
-        """Private seam used only by the generated-fixture test harness."""
+        """Transport is supplied by application code inside the worker or by a trusted fixture."""
         if not isinstance(identity, RepositoryIdentity):
             raise ValueError("A validated repository identity is required.")
         if not self._active.acquire(blocking=False):
             raise AcquisitionError("busy")
         try:
-            budget = RunBudget(self.limits, cancellation or threading.Event())
+            if _budget is not None and (
+                _budget.limits != self.limits or _budget.cancellation is not cancellation
+            ):
+                raise ValueError("A shared budget must use the controller limits and cancellation.")
+            budget = _budget or RunBudget(self.limits, cancellation or threading.Event())
             budget.check()
             with OwnedWorkspace(self.workspace_parent) as workspace:
                 try:

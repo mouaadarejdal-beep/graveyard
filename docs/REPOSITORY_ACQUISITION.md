@@ -1,5 +1,9 @@
 # Repository acquisition: fixture-only increment
 
+For the subsequent Fedora public worker, its verification and current launch instructions, see [Public GitHub scanning](PUBLIC_SCANNING.md). The fixture-only results below describe the earlier implementation.
+
+This document records the acquisition increment. See [Final audit](FINAL_AUDIT.md) for current fixture API, source-reader and security validation results.
+
 This page records Microtask 1.2. The additive Microtask 1.3 integration is described
 in [Git history and Tombstones](GIT_HISTORY.md): the lease now supports history
 analysis using its existing shared Git runner and budget. Public scanning remains

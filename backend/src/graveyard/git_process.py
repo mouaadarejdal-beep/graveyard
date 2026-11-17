@@ -1,4 +1,4 @@
-"""Bounded Git operations for synthetic fixtures; this is not a sandbox."""
+"""Bounded Git operations shared by offline fixtures and the isolated scan process."""
 
 import math
 import os
@@ -21,6 +21,11 @@ CLONE_OPTIONS = (
 
 _MESSAGES = {
     "isolation_unavailable": "Public acquisition is disabled until worker isolation is verified.",
+    "public_unavailable": "The repository is unavailable or requires authentication.",
+    "network_failed": "The HTTPS connection to GitHub failed.",
+    "redirect_refused": "GitHub redirected the request. Enter the canonical repository URL.",
+    "transfer_limit": "The repository exceeded the Git transfer budget.",
+    "worker_failed": "The restricted worker stopped before producing a valid report.",
     "busy": "Another acquisition is active; retry after it finishes.",
     "cancelled": "Repository acquisition was cancelled.",
     "timeout": "Repository acquisition exceeded its time budget.",
@@ -103,7 +108,7 @@ class GitResult:
 
 
 class GitProcess:
-    """Application-owned command adapter. All network protocols are denied here."""
+    """Application-owned command adapter. All protocols are denied by default."""
 
     def __init__(self, workspace: Path, budget: RunBudget):
         executable = shutil.which("git", path=os.defpath)
@@ -164,7 +169,7 @@ class GitProcess:
     ) -> None:
         """Clone with fixed safe options; transport remains denied by default.
 
-        Only trusted fixture code supplies a source and file-protocol override.
+        The isolated worker supplies its fixed loopback broker. Trusted fixtures use file.
         This is not a user-facing local-path or remote-acquisition entry point.
         """
         if depth is not None and (type(depth) is not int or depth <= 0):
@@ -192,8 +197,7 @@ class GitProcess:
         check: bool = True,
         fixture_configuration: tuple[str, ...] = (),
     ) -> GitResult:
-        # Only the test-owned transport supplies fixture_configuration. There is
-        # no API/configuration setting that enables local or remote acquisition.
+        # Only application code supplies command-specific overrides.
         argv = [self.executable, "--no-pager"]
         for setting in self.configuration + fixture_configuration:
             argv.extend(("-c", setting))
@@ -204,74 +208,10 @@ class GitProcess:
 
     def _execute(self, argv: list[str], cwd: Path) -> GitResult:
         """Run trusted application arguments, counting both streams incrementally."""
-        self.budget.check()
-        try:
-            process = subprocess.Popen(
-                argv,
-                cwd=cwd,
-                env=self.environment,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                shell=False,
-                close_fds=True,
-                start_new_session=True,
-            )
-        except OSError:
-            raise AcquisitionError("git_acquisition_failed") from None
-        output = bytearray()
-        failure = None
-        try:
-            with selectors.DefaultSelector() as selector:
-                selector.register(process.stdout, selectors.EVENT_READ, True)
-                selector.register(process.stderr, selectors.EVENT_READ, False)
-                while selector.get_map() or process.poll() is None:
-                    self.budget.check()
-                    for key, _ in selector.select(timeout=0.02):
-                        chunk = os.read(key.fd, 64 * 1024)
-                        if not chunk:
-                            selector.unregister(key.fileobj)
-                            continue
-                        self.budget.account_output(len(chunk))
-                        if key.data:
-                            output.extend(chunk)
-            return GitResult(process.returncode, bytes(output))
-        except BaseException as error:
-            failure = error
-            raise
-        finally:
-            # Also stop same-group descendants when their parent exited first.
-            try:
-                self._stop(process)
-            except AcquisitionError:
-                if isinstance(failure, AcquisitionError):
-                    failure.termination_failed = True
-                else:
-                    raise
-            finally:
-                process.stdout.close()
-                process.stderr.close()
+        return run_bounded(argv, cwd, self.environment, self.budget, self._stop)
 
     def _stop(self, process: subprocess.Popen) -> None:
-        # TERM and KILL share one reserve, rather than each spending a full one.
-        grace = self.budget.limits.termination_grace_seconds
-        deadline = time.monotonic() + grace
-        try:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=grace / 2)
-            except subprocess.TimeoutExpired:
-                pass
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            process.wait(timeout=max(0, deadline - time.monotonic()))
-        except (OSError, subprocess.TimeoutExpired):
-            raise AcquisitionError("termination_failed") from None
+        stop_group(process, self.budget.limits.termination_grace_seconds)
 
     def resolve_head(self, repository: Path) -> GitResult:
         return self._git(
@@ -334,6 +274,91 @@ class GitProcess:
 
     def blame(self, repository: Path, commit: str, path: str) -> bytes:
         return self._git(
-            ("--literal-pathspecs", "blame", "--line-porcelain", "--root", "--no-textconv",
-             commit, "--", path), repository,
+            (
+                "--literal-pathspecs",
+                "blame",
+                "--line-porcelain",
+                "--root",
+                "--no-textconv",
+                commit,
+                "--",
+                path,
+            ),
+            repository,
         ).stdout
+
+
+def run_bounded(argv, cwd, environment, budget, stop=None):
+    if stop is None:
+
+        def stop(process):
+            stop_group(process, budget.limits.termination_grace_seconds)
+
+    budget.check()
+    try:
+        process = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            close_fds=True,
+            start_new_session=True,
+        )
+    except OSError:
+        raise AcquisitionError("git_acquisition_failed") from None
+    output = bytearray()
+    failure = None
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ, True)
+            selector.register(process.stderr, selectors.EVENT_READ, False)
+            while selector.get_map() or process.poll() is None:
+                budget.check()
+                for key, _ in selector.select(timeout=0.02):
+                    chunk = os.read(key.fd, 64 * 1024)
+                    if not chunk:
+                        selector.unregister(key.fileobj)
+                        continue
+                    budget.account_output(len(chunk))
+                    if key.data:
+                        output.extend(chunk)
+        return GitResult(process.returncode, bytes(output))
+    except BaseException as error:
+        failure = error
+        raise
+    finally:
+        # Also stop same-group descendants when their parent exited first.
+        try:
+            stop(process)
+        except AcquisitionError:
+            if isinstance(failure, AcquisitionError):
+                failure.termination_failed = True
+            else:
+                raise
+        finally:
+            process.stdout.close()
+            process.stderr.close()
+
+
+def stop_group(process, grace):
+    # TERM and KILL share one reserve, rather than each spending a full one.
+    deadline = time.monotonic() + grace
+    try:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=grace / 2)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait(timeout=max(0, deadline - time.monotonic()))
+    except (OSError, subprocess.TimeoutExpired):
+        raise AcquisitionError("termination_failed") from None

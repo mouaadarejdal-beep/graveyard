@@ -1,5 +1,12 @@
 # Environment setup record
 
+For the subsequent Fedora public worker, its verification and current launch instructions, see [Public GitHub scanning](PUBLIC_SCANNING.md). The fixture-only results below describe the earlier implementation.
+
+For the current fixture application, use [README](../README.md),
+[Architecture guide](ARCHITECTURE_GUIDE.md), and
+[Implementation status](IMPLEMENTATION_STATUS.md). The historical setup results
+below do not describe completion of the remaining detectors or MVP acceptance.
+
 Setup scope: install reproducible development dependencies, provide a runnable
 API/UI shell, and verify build and health connectivity. No product milestone or
 pending specification decision is marked complete by this setup.
@@ -17,7 +24,7 @@ pending specification decision is marked complete by this setup.
 ## Verification coverage
 
 `make check` checks health response semantics, unexpected Host rejection, disabled
-scan routes, static serving with preserved API routing, frontend health failures,
+public scanning, static serving with preserved API routing, frontend health failures,
 Python lint/formatting, and TypeScript compilation. `make build` creates the
 production assets. A real HTTP smoke check should cover both Vite's API proxy and
 the built same-origin dashboard when changing launch configuration.
@@ -25,13 +32,13 @@ the built same-origin dashboard when changing launch configuration.
 These checks do not establish browser accessibility, detector accuracy, security
 containment, or MVP acceptance. Browser visual QA belongs to dashboard development.
 
-## Remaining implementation
+## Earlier implementation milestones
 
 The approved fixture-only acquisition increment now provides URL-identity handoff,
 no-checkout acquisition of generated test repositories, commit/history metadata,
 bounded subprocess output and deadlines, and owned-workspace cleanup tests. See
 [Repository acquisition](REPOSITORY_ACQUISITION.md) for commands and precise evidence.
-The public entry point and scan routes remain disabled. These local tests do not
+The current scan route accepts the two application-owned fixtures only. These local tests do not
 validate worker isolation, hard disk quotas, or network/resource containment.
 
 Microtask 1.3 adds fixture-only, language-independent Git history evidence and

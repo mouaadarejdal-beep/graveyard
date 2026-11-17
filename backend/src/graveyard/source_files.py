@@ -8,11 +8,28 @@ from pathlib import PurePosixPath
 from graveyard.git_process import AcquisitionError
 
 LANGUAGES = {
-    ".py": "Python", ".js": "JavaScript", ".mjs": "JavaScript",
-    ".ts": "TypeScript", ".mts": "TypeScript", ".jsx": "JSX", ".tsx": "TSX",
-    ".java": "Java", ".html": "HTML", ".css": "CSS", ".c": "C", ".h": "C/C++",
-    ".cpp": "C++", ".cc": "C++", ".hpp": "C++", ".md": "Markdown", ".txt": "Text",
-    ".json": "JSON", ".rs": "Rust", ".go": "Go", ".rb": "Ruby", ".sh": "Shell",
+    ".py": "Python",
+    ".js": "JavaScript",
+    ".mjs": "JavaScript",
+    ".ts": "TypeScript",
+    ".mts": "TypeScript",
+    ".jsx": "JSX",
+    ".tsx": "TSX",
+    ".java": "Java",
+    ".html": "HTML",
+    ".css": "CSS",
+    ".c": "C",
+    ".h": "C/C++",
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".hpp": "C++",
+    ".md": "Markdown",
+    ".txt": "Text",
+    ".json": "JSON",
+    ".rs": "Rust",
+    ".go": "Go",
+    ".rb": "Ruby",
+    ".sh": "Shell",
 }
 EXCLUDED = {"vendor", "node_modules", "dist", "build", ".venv", "generated", ".git"}
 
@@ -24,6 +41,10 @@ class SourceFile:
     language: str
     text: str | None
     reason: str | None
+
+
+def language_for_path(path: str) -> str:
+    return LANGUAGES.get(PurePosixPath(path).suffix.lower(), "Other")
 
 
 def read_sources(acquired, max_file_bytes=2 * 1024 * 1024, max_total_bytes=25 * 1024 * 1024):
@@ -44,7 +65,7 @@ def read_sources(acquired, max_file_bytes=2 * 1024 * 1024, max_total_bytes=25 * 
         mode, kind, oid, size = header.split()
         display = path.decode("utf-8", "backslashreplace")
         parts = PurePosixPath(display)
-        language = LANGUAGES.get(parts.suffix.lower(), "Other")
+        language = language_for_path(display)
         reason = None
         content = None
         if mode not in (b"100644", b"100755") or kind != b"blob":
@@ -69,7 +90,9 @@ def read_sources(acquired, max_file_bytes=2 * 1024 * 1024, max_total_bytes=25 * 
                     content = blob.decode("utf-8")
                 except UnicodeDecodeError:
                     reason = "unsupported_encoding"
-        files.append(SourceFile(display, base64.b64encode(path).decode(), language, content, reason))
+        files.append(
+            SourceFile(display, base64.b64encode(path).decode(), language, content, reason)
+        )
     return tuple(files)
 
 
