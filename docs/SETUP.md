@@ -27,11 +27,22 @@ containment, or MVP acceptance. Browser visual QA belongs to dashboard developme
 
 ## Remaining implementation
 
+The approved fixture-only acquisition increment now provides URL-identity handoff,
+no-checkout acquisition of generated test repositories, commit/history metadata,
+bounded subprocess output and deadlines, and owned-workspace cleanup tests. See
+[Repository acquisition](REPOSITORY_ACQUISITION.md) for commands and precise evidence.
+The public entry point and scan routes remain disabled. These local tests do not
+validate worker isolation, hard disk quotas, or network/resource containment.
+
+Microtask 1.3 adds fixture-only, language-independent Git history evidence and
+Tombstone detection using that same acquisition budget. See
+[Git history and Tombstones](GIT_HISTORY.md) for semantics, examples, and tests.
+
 1. Resolve the pending baseline decisions identified in `schema/PLAN.md` Gate 0.
 2. Validate a restricted worker on the supported Linux launch path, including
    owned-directory cleanup, process termination and declared resource limits.
-3. Implement fixture-based acquisition and Git evidence, then detectors, coverage,
-   report schema and score using approved semantics.
+3. Extend the fixture-based acquisition with Git evidence, then detectors,
+   coverage, report schema and score using approved semantics.
 4. Build the report dashboard, export and acceptance fixtures.
 5. Pin and run the authored SLOC counter on a representative implementation and
    again at release. Do not add padding to reach a language percentage.
