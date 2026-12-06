@@ -1,8 +1,27 @@
 # Graveyard
 
-A local-first investigation of repository maintenance signals: **Tombstones**,
-**Ghosts**, **Bus-Factor Graves**, and **Cobwebs**. Findings are investigation
-signals, not proof of bad code or safe deletion.
+Graveyard turns Git history into an interactive cemetery for maintainers inheriting
+unfamiliar repositories. Enter a chapel to browse a directory, select a headstone
+to inspect a file, and follow a Tombstone to the commit evidence behind it.
+Graveyard flags files for review based on observed inactivity.
+
+## Try the interactive showcase
+
+The showcase needs Node 22.12–22.x and npm. It includes two saved reports produced
+by the real analyzer. The full-history case and the shallow-history case use the
+same synthetic repository, so you can compare coverage on the same files.
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build:showcase
+python3 -m http.server 8080 --bind 127.0.0.1 --directory frontend/dist-showcase
+```
+
+Open **http://127.0.0.1:8080**. Publish the contents of
+`frontend/dist-showcase/` to a static web host to share the interactive showcase.
+It serves saved reports and does not run scans. Use the local edition below for
+live analysis. See the [Kiroween submission brief](docs/KIROWEEN_SUBMISSION.md)
+for the draft entry, demo walkthrough, and remaining requirements.
 
 ## Current state
 
@@ -13,9 +32,9 @@ See [Fedora worker setup and limits](docs/PUBLIC_SCANNING.md). Bus-Factor
 classification, Ghosts, Cobwebs and the score are unavailable pending approval of
 the draft policies; the dashboard explicitly explains these gaps.
 
-See [Final audit](docs/FINAL_AUDIT.md) for release findings and verification. See [Implementation status](docs/IMPLEMENTATION_STATUS.md) for actual tests,
-acceptance evidence and blockers, and [Architecture and study guide](docs/ARCHITECTURE_GUIDE.md)
-for a beginner-friendly walkthrough. The MVP is **not yet complete**.
+See [Implementation status](docs/IMPLEMENTATION_STATUS.md) for analyzer coverage
+and acceptance evidence, and the [architecture guide](docs/ARCHITECTURE_GUIDE.md)
+for a walkthrough.
 
 ## Run with the existing local environment
 
@@ -26,7 +45,7 @@ npm --prefix frontend run build
 .venv/bin/uvicorn graveyard.app:app --host 127.0.0.1 --port 8000
 ```
 
-Open **http://127.0.0.1:8000** and choose **Explore mixed-language demo** or
+Open **http://127.0.0.1:8000** and choose **Mixed-language demo** or
 **Try incomplete history**. Both create and analyze real synthetic Git histories
 locally; neither downloads a repository. To enable the public URL field, start the same server with
 `GRAVEYARD_PUBLIC_SCAN=1` after running the Fedora security checks. Use one server process; do not expose it
@@ -49,6 +68,10 @@ The offline CLI also works without the dashboard:
 .venv/bin/python -m graveyard --fixture mixed > /tmp/graveyard-report.json
 .venv/bin/python -m graveyard --fixture limited > /tmp/graveyard-limited.json
 ```
+
+To refresh the showcase data, put the successful CLI outputs in
+`frontend/public/fixtures/mixed.json` and `frontend/public/fixtures/limited.json`,
+then rebuild the showcase.
 
 ## Install on a fresh Fedora environment
 

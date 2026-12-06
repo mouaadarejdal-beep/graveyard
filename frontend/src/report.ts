@@ -1,4 +1,5 @@
 export const categories = ['tombstones', 'ghosts', 'bus_factor', 'cobwebs'] as const
+export type Fixture = 'mixed' | 'limited'
 export type Category = typeof categories[number]
 export const labels: Record<Category, string> = {
   tombstones: 'Tombstones', ghosts: 'Ghosts', bus_factor: 'Bus-Factor Graves', cobwebs: 'Cobwebs',
@@ -175,7 +176,7 @@ function parseJob(value: unknown): Job {
     typeof value.phase !== 'string') throw new Error('Invalid scan response.')
   return value as unknown as Job
 }
-export async function startScan(token: string, url: string, fixture?: 'mixed' | 'limited'): Promise<Job> {
+export async function startScan(token: string, url: string, fixture?: Fixture): Promise<Job> {
   return parseJob(await request('/api/scans', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Graveyard-Token': token },
     body: JSON.stringify({ url, ...(fixture ? { fixture } : {}) }),
@@ -186,4 +187,12 @@ export async function pollScan(id: string, signal?: AbortSignal): Promise<Job> {
 }
 export async function loadReport(id: string, signal?: AbortSignal): Promise<Report> {
   return parseReport(await request(`/api/scans/${encodeURIComponent(id)}/report`, { signal }))
+}
+
+export function fixtureReportUrl(fixture: Fixture): string {
+  return `${import.meta.env.BASE_URL}fixtures/${fixture}.json`
+}
+
+export async function loadFixtureReport(fixture: Fixture): Promise<Report> {
+  return parseReport(await request(fixtureReportUrl(fixture)))
 }

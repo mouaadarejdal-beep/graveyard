@@ -1,120 +1,189 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import FieldGuide from './FieldGuide'
+import Icon from './Icons'
 import ReportView from './ReportView'
-import { loadReport, pollScan, session, startScan, type Job, type Report } from './report'
+import {
+  fixtureReportUrl, loadFixtureReport, loadReport, pollScan, session, startScan,
+  type Fixture, type Job, type Report,
+} from './report'
+
+const showcase = import.meta.env.MODE === 'showcase'
+const cases: { fixture: Fixture; title: string; detail: string }[] = [
+  { fixture: 'mixed', title: 'Mixed-language demo', detail: 'Find quiet files in a complete Git history.' },
+  { fixture: 'limited', title: 'Incomplete history', detail: 'See what changes when earlier commits are missing.' },
+]
 
 export default function App() {
   const [token, setToken] = useState<string | null>(null)
   const [publicScanning, setPublicScanning] = useState(false)
   const [url, setUrl] = useState('')
+  const [target, setTarget] = useState('')
   const [job, setJob] = useState<Job | null>(null)
+  const [phases, setPhases] = useState<string[]>([])
   const [report, setReport] = useState<Report | null>(null)
+  const [snapshot, setSnapshot] = useState<Fixture | null>(null)
+  const [viewReport, setViewReport] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pollError, setPollError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [retry, setRetry] = useState(0)
-  const reportHeading = useRef<HTMLDivElement>(null)
+  const main = useRef<HTMLElement>(null)
+  const consoleHeading = useRef<HTMLHeadingElement>(null)
   const busy = starting || job?.status === 'queued' || job?.status === 'running'
+  const followingId = job?.status === 'queued' || job?.status === 'running' ? job.id : undefined
+  const sessionState = showcase ? 'Interactive demo' : token ? 'Local workspace' : error ? 'Backend offline' : 'Connecting'
+  const showReport = viewReport && report
+
+  function focusMain() {
+    requestAnimationFrame(() => { main.current?.focus({ preventScroll: true }); window.scrollTo(0, 0) })
+  }
+  function navigate(toReport: boolean, event?: React.MouseEvent<HTMLAnchorElement>) {
+    event?.preventDefault()
+    if (window.location.hash) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    }
+    setViewReport(toReport)
+    focusMain()
+  }
 
   useEffect(() => {
+    if (showcase) return
     const controller = new AbortController()
-    session(controller.signal).then(value => { setToken(value.token); setPublicScanning(value.publicScanning) }).catch(reason => {
-      if (!controller.signal.aborted) setError(`Cannot connect to the backend. ${String(reason)}`)
+    session(controller.signal).then(value => {
+      if (!controller.signal.aborted) { setToken(value.token); setPublicScanning(value.publicScanning) }
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('The local backend is unreachable. Start the API and reconnect to investigate a repository.')
     })
     return () => controller.abort()
   }, [retry])
 
   useEffect(() => {
-    if (pollError || !job || !['queued', 'running'].includes(job.status)) return
+    if (!followingId || pollError) return
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
-    async function poll() {
+    async function poll(id: string) {
       try {
-        const next = await pollScan(job!.id, controller.signal)
+        const next = await pollScan(id, controller.signal)
         if (controller.signal.aborted) return
+        setPhases(old => old.at(-1) === next.phase ? old : [...old, next.phase])
         if (next.status === 'completed' || next.status === 'partial') {
-          const result = await loadReport(next.id, controller.signal)
+          const result = await loadReport(id, controller.signal)
+          if (controller.signal.aborted) return
           setReport(result)
-          setJob(next)
-          requestAnimationFrame(() => reportHeading.current?.focus())
+          setViewReport(true)
+          focusMain()
         } else if (next.status === 'failed' || next.status === 'cancelled') {
-          setJob(next)
-          setError(next.error?.message ?? 'The scan stopped without a report.')
+          setError(next.error?.message ?? 'The investigation stopped before a report was available.')
         } else {
-          setJob(next)
-          timer = setTimeout(poll, 500)
+          timer = setTimeout(() => void poll(id), 500)
         }
+        setJob(next)
       } catch (reason) {
-        if (!controller.signal.aborted) {
-          setPollError(`Could not retrieve scan progress. ${String(reason)}`)
-        }
+        if (!controller.signal.aborted) setPollError(reason instanceof Error ? reason.message : 'Status check failed.')
       }
     }
-    timer = setTimeout(poll, 150)
+    timer = setTimeout(() => void poll(followingId), 120)
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [job?.id, job?.status, pollError])
+  }, [followingId, pollError])
 
-  async function scan(fixture?: 'mixed' | 'limited') {
-    if (!token || busy) return
+  async function scan(fixture?: Fixture) {
+    if (busy) return
+    if (showcase && fixture) {
+      setStarting(true)
+      setError(null)
+      try {
+        setReport(await loadFixtureReport(fixture))
+        setSnapshot(fixture)
+        navigate(true)
+      } catch {
+        setError('Could not open this saved report. Try opening the case again.')
+      } finally {
+        setStarting(false)
+      }
+      return
+    }
+    if (!token) return
+    const repository = fixture ? `https://github.com/graveyard-fixtures/${fixture}` : url.trim()
     setStarting(true)
+    setTarget(repository)
     setError(null)
+    setJob(null)
+    setPhases([])
     try {
-      const next = await startScan(token, fixture ? `https://github.com/graveyard-fixtures/${fixture}` : url, fixture)
+      const next = await startScan(token, repository, fixture)
+      setPhases([next.phase])
       setJob(next)
       setReport(null)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not start the scan.') }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not start the investigation.') }
     finally { setStarting(false) }
   }
-
   function submit(event: FormEvent) { event.preventDefault(); void scan() }
+  const openGuide = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!showReport) return
+    event.preventDefault()
+    setViewReport(false)
+    requestAnimationFrame(() => document.getElementById('guide-heading')?.focus())
+  }
 
   return <>
     <a href="#main" className="skip-link">Skip to content</a>
-    <header className="site-header"><a href="#main" className="wordmark"><span aria-hidden="true">✦</span> GRAVEYARD</a>
-      <span className="local-status"><span className={token ? 'status-dot connected' : 'status-dot'} />
-        {token ? 'Local backend connected' : 'Connecting to local backend'}</span></header>
-    <main id="main">
-      <section className="hero" aria-labelledby="hero-title">
-        <div><p className="eyebrow">A field guide to forgotten code</p>
-          <h1 id="hero-title">Some code has<br /><em>unfinished stories.</em></h1>
-          <p className="hero-description">Uncover quiet files, lingering notes, and the people behind the commits.
-            Follow the evidence. Decide what deserves a second look.</p>
-        </div>
-        <div className="grave-art" aria-hidden="true"><div className="moon" /><div className="grave small-grave">Ⅰ</div>
-          <div className="grave main-grave"><span>✦</span><b>git log</b><i>history remembers</i></div>
-          <div className="grave far-grave">Ⅱ</div><div className="ground" /></div>
-      </section>
-      <section className="intake panel" aria-labelledby="scan-title">
-        <div className="section-heading"><div><p className="eyebrow">Begin an investigation</p>
-          <h2 id="scan-title">Open the gates</h2></div><span className="badge">{publicScanning ? 'Public GitHub scanning' : 'Trusted fixtures only'}</span></div>
-        <form onSubmit={submit}><label htmlFor="repository-url">GitHub repository URL</label>
-          <div className="url-row"><input id="repository-url" type="url" value={url} required maxLength={2048}
-            placeholder="https://github.com/owner/repository" onChange={event => setUrl(event.target.value)}
-            aria-describedby="scan-boundary" /><button type="submit" disabled={!token || busy || !publicScanning}>Check repository →</button></div>
-        </form>
-        <p id="scan-boundary" className="muted">{publicScanning
-          ? 'Scan a public GitHub repository in the restricted worker, or explore a local demo.'
-          : 'Public scans are disabled. The Fedora worker requires opt-in and a successful isolation check. The demos run locally.'}</p>
-        <div className="demo-row"><button className="secondary" disabled={!token || busy} onClick={() => void scan('mixed')}>Explore mixed-language demo</button>
-          <button className="quiet" disabled={!token || busy} onClick={() => void scan('limited')}>Try incomplete history →</button></div>
-        {busy && !pollError && <div className="progress" role="status" aria-live="polite"><progress aria-label="Scan in progress" />
-          <span>{job?.phase ?? 'Starting investigation…'}</span></div>}
-        {pollError && <div className="error" role="alert"><p>{pollError}</p>
-          <button className="secondary" onClick={() => setPollError(null)}>Retry status check</button>
-          <button className="quiet" onClick={() => { setJob(null); setPollError(null) }}>Stop following scan</button>
-        </div>}
-        {error && <div className="error" role="alert"><strong>Unable to continue</strong><p>{error}</p>
-          {!token && <button className="secondary" onClick={() => { setError(null); setRetry(value => value + 1) }}>Reconnect</button>}</div>}
-      </section>
-      {report ? <div ref={reportHeading} tabIndex={-1} aria-label="Scan report"><ReportView key={report.run_id} report={report} /></div> :
-        <section className="welcome" aria-labelledby="welcome-title"><p className="eyebrow">Signals with their evidence attached</p>
-          <h2 id="welcome-title">An investigation, not a verdict.</h2>
-          <div className="welcome-grid"><article><span>01 / HISTORY</span><h3>Read the past</h3>
-            <p>See observed file inactivity and contribution patterns at one pinned commit.</p></article>
-            <article><span>02 / CONTEXT</span><h3>Know the limits</h3><p>Shallow history, unsupported checks, and uncertain identities stay visible.</p></article>
-            <article><span>03 / EVIDENCE</span><h3>Take it with you</h3><p>Inspect each finding and export the same structured JSON report.</p></article></div>
-        </section>}
+    <header className="site-header"><div className="header-inner">
+      <a href="#main" className="wordmark" onClick={event => navigate(false, event)}><Icon name="gate" size={32}/>Graveyard</a>
+      <nav aria-label="Primary" className="top-nav">
+        <a href="#main" aria-current={!showReport ? 'page' : undefined} onClick={event => navigate(false, event)}>Case files</a>
+        {report && <a href="#main" aria-current={showReport ? 'page' : undefined} onClick={event => navigate(true, event)}>Report</a>}
+        <a href="#guide" onClick={openGuide}>Field guide</a>
+      </nav>
+      <span className="local-status"><i className={showcase || token ? 'connected' : ''}/>{sessionState}</span>
+    </div></header>
+    <main ref={main} id="main" tabIndex={-1}>
+      {showReport ? <ReportView key={report.run_id} report={report} snapshotUrl={snapshot ? fixtureReportUrl(snapshot) : undefined}
+        phases={job?.id === report.run_id ? phases : []}/> : <>
+        <section className="hero" aria-labelledby="hero-title">
+          <div className="hero-copy"><p className="eyebrow"><span className="dash"/>Git repository forensics</p>
+            <h1 id="hero-title"><span>Unearth your</span><br/><em>codebase.</em></h1>
+            <p className="intro">Walk a cemetery built from Git history. Find long-untouched files and follow the commit evidence to see what’s worth a closer look.</p>
+            <a className="button primary hero-link" href="#console" onClick={() => requestAnimationFrame(() => consoleHeading.current?.focus({ preventScroll: true }))}>
+              <Icon name="gate" size={20}/> Open a case
+            </a>
+          </div>
+          <div className="engraving" aria-hidden="true">
+            <img src={`${import.meta.env.BASE_URL}necropolis.webp`} width="1100" height="733" alt="" fetchPriority="high"/>
+          </div>
+        </section>
+        <section className="console" id="console" aria-labelledby="console-title">
+          <div className="console-intro">
+            <h2 id="console-title" ref={consoleHeading} tabIndex={-1}>Choose a case</h2>
+            <p className="muted">{showcase ? 'Explore two saved reports produced by the Graveyard analyzer.' : 'Run a live investigation on a synthetic repository.'}</p>
+          </div>
+          <div className="demo-row">{cases.map(({ fixture, title, detail }) => <button
+            key={fixture} disabled={busy || (!showcase && !token)} onClick={() => void scan(fixture)}
+            aria-label={fixture === 'mixed' ? 'Explore mixed-language demo' : undefined}>
+            <span className="case-icon"><Icon name={fixture === 'mixed' ? 'tombstones' : 'branch'} size={24}/></span>
+            <span><strong>{title}</strong><small>{detail}</small></span>
+          </button>)}</div>
+          {!showcase && <details className="scan-details" open={publicScanning || undefined}>
+            <summary><Icon name="terminal" size={17}/> Scan a public repository</summary>
+            <form onSubmit={submit}>
+              <label htmlFor="repository-url">GitHub repository URL</label>
+              <div className="url-row"><div className="url-input"><Icon name="link"/><input id="repository-url" type="url" value={url} required maxLength={2048} placeholder="https://github.com/owner/repository" onChange={event => setUrl(event.target.value)} aria-describedby="scan-boundary" disabled={!publicScanning}/></div>
+              <button className="primary" type="submit" disabled={!token || busy || !publicScanning}>Investigate</button></div>
+              <p id="scan-boundary" className="hint">{publicScanning ? 'Public repositories are analyzed in the restricted worker.' : 'Public scans are disabled. Enable the verified Fedora worker to use this option.'}</p>
+            </form>
+          </details>}
+          {showcase && starting && <p role="status">Opening saved report…</p>}
+          {!showcase && (busy || pollError) && <div className="progress-log"><p className="eyebrow"><Icon name="terminal"/>Session log</p><strong className="mono wrap">{target}</strong>
+            <ol>{phases.slice(0, -1).map((phase, index) => <li key={index}>{phase}</li>)}</ol><p role="status">{pollError ? 'Following paused' : phases.at(-1) ?? 'Submitting repository…'}</p>
+          </div>}
+          {pollError && <div className="error" role="alert"><p>Could not retrieve scan progress. {pollError}</p><button onClick={() => setPollError(null)}>Retry status check</button> <button onClick={() => { setJob(null); setPollError(null) }}>Stop following scan</button></div>}
+          {error && <div className="error" role="alert"><p>{error}</p>{!showcase && !token && <button onClick={() => { setError(null); setRetry(value => value + 1) }}>Reconnect</button>}</div>}
+        </section>
+        <FieldGuide/>
+      </>}
     </main>
-    <footer><span className="wordmark">✦ GRAVEYARD</span><p>Local-first. Evidence-led. No repository code is executed.</p>
-      <a href="/api/report-schema" target="_blank" rel="noreferrer">Report schema ↗</a></footer>
+    <footer><div><span className="footer-brand"><Icon name="gate"/>Graveyard</span>
+      <span>{showcase ? 'Saved reports from synthetic Git histories' : 'Local analysis · Repository code stays inert'}</span>
+      {!showcase && <a href="/api/report-schema" target="_blank" rel="noreferrer">Report schema</a>}
+    </div></footer>
   </>
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ReportView, { ScoreOverview } from './ReportView'
 import App from './App'
+import { directoryPlots, mapFiles } from './GraveyardMap'
 import {
   date, explain, filterFindings, loadReport, parseReport, percent, pollScan, session, startScan,
   summarizeCoverage, type Finding, type Report,
@@ -85,6 +86,39 @@ describe('Evidence presentation', () => {
     expect(parseReport(report)).toBe(report)
     expect(() => parseReport({ ...report, schema_version: '9.0' })).toThrow('Unsupported')
     expect(() => parseReport(null)).toThrow('Unsupported')
+  })
+})
+
+describe('Graveyard map', () => {
+  it('counts each finding once and preserves the directory hierarchy', () => {
+    const other = { ...finding, id: 'other', path: 'archive/deep/file.ts', path_bytes_base64: 'other-path' }
+    const nested = mapFiles({ ...report, findings: [finding, { ...finding, id: 'second' }, other] })
+    expect(directoryPlots(nested, '')).toEqual([{ name: 'archive', directory: 'archive/', files: 2, count: 3 }])
+    const archive = directoryPlots(nested, 'archive/')
+    expect(archive[0]).toEqual({ name: 'deep', directory: 'archive/deep/', files: 1, count: 1 })
+    expect(archive[1]).toMatchObject({ name: 'old.py', count: 2 })
+    expect(directoryPlots(nested, 'archive/deep/')[0]).toMatchObject({ name: 'file.ts', count: 1 })
+    expect(directoryPlots(nested, 'arch/')).toEqual([])
+  })
+
+  it('retains unflagged files and separates file identities with matching display paths', () => {
+    const evidence = {
+      path: finding.path, path_bytes_base64: 'separate-path-identity', mode: '100644', eligible: true,
+      status: 'incomplete', evidence_basis: 'git', last_observed_commit: null, last_observed_at: null,
+      inactivity_days: null, tombstone: null, warnings: ['shallow_history'],
+      contributions: { total_commits: 0, distinct_contributors: 0, unknown_author_commits: 0,
+        top_share: null, top_author_ids: [], authors: [] },
+    }
+    const files = mapFiles({ ...report, file_evidence: [evidence, { ...evidence, path_bytes_base64: finding.path_bytes_base64 }] })
+    expect(files).toHaveLength(2)
+    expect(files[0].findings).toEqual([])
+    expect(files[1].findings).toEqual([finding])
+  })
+
+  it('renders an explicit empty map when the report has no files or findings', () => {
+    const html = renderToStaticMarkup(<ReportView report={{ ...report, findings: [] }} />)
+    expect(html).toContain('This report contains no mapped files.')
+    expect(html).not.toContain('class="map-plot')
   })
 })
 
