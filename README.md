@@ -27,7 +27,7 @@ for the draft entry, demo walkthrough, and remaining requirements.
 
 The dashboard connects React to FastAPI jobs,
 Git history, Tombstones, contributor counts, coverage and validated JSON export.
-Public GitHub scanning is available on Fedora through an opt-in, runtime-verified worker.
+Public GitHub scanning is available on Fedora through a runtime-verified worker.
 See [Fedora worker setup and limits](docs/PUBLIC_SCANNING.md). Bus-Factor
 classification, Ghosts, Cobwebs and the score are unavailable pending approval of
 the draft policies; the dashboard explicitly explains these gaps.
@@ -41,21 +41,23 @@ for a walkthrough.
 From the repository root:
 
 ```bash
-npm --prefix frontend run build
-.venv/bin/uvicorn graveyard.app:app --host 127.0.0.1 --port 8000
+make build
+make serve
 ```
 
-Open **http://127.0.0.1:8000** and choose **Mixed-language demo** or
-**Try incomplete history**. Both create and analyze real synthetic Git histories
-locally; neither downloads a repository. To enable the public URL field, start the same server with
-`GRAVEYARD_PUBLIC_SCAN=1` after running the Fedora security checks. Use one server process; do not expose it
-beyond loopback. Stop with Ctrl+C.
+Open **http://127.0.0.1:8000**, paste a public GitHub repository URL, and click
+**Investigate**. The URL field becomes available when the Fedora worker passes its
+startup checks. See [Fedora worker setup and limits](docs/PUBLIC_SCANNING.md).
+
+**Mixed-language demo** and **Incomplete history** analyze synthetic Git histories
+locally. Run `make serve GRAVEYARD_PUBLIC_SCAN=0` for fixture-only mode. Run one
+server process on loopback and stop it with Ctrl+C.
 
 For hot reload, run these in separate terminals:
 
 ```bash
-.venv/bin/uvicorn graveyard.app:app --host 127.0.0.1 --port 8000 --reload
-npm --prefix frontend run dev
+make dev-api
+make dev-ui
 ```
 
 Open port **5173**. Vite proxies `/api` to port 8000. Local report schema is at

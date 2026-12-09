@@ -9,17 +9,17 @@ From the checkout, run the offline tests in your regular logged-in user session.
 
 ```bash
 GRAVEYARD_TEST_FEDORA=1 .venv/bin/pytest backend/tests -q
-npm --prefix frontend run build
-GRAVEYARD_PUBLIC_SCAN=1 .venv/bin/uvicorn graveyard.app:app --host 127.0.0.1 --port 8000
+make build
+make serve
 ```
 
-Use a single server process. Open `http://127.0.0.1:8000`. A successful probe makes
-the intake badge read **Public GitHub scanning** and enables **Check repository**.
+Use a single server process. Open `http://127.0.0.1:8000`. A successful probe opens
+**Scan a public repository** and enables the URL field and **Investigate** button.
 The health endpoint returns `stage=restricted_worker` and `scanning_enabled=true`.
-Restart without the environment flag for fixtures only. A fresh backend generates a
-new session token and clears its three retained reports.
+Use `make serve GRAVEYARD_PUBLIC_SCAN=0` for fixtures only. A fresh backend
+generates a new session token and clears its three retained reports.
 
-If the badge stays in fixture mode, run the Fedora worker tests directly to identify
+If the URL field stays disabled, run the Fedora worker tests directly to identify
 the failing boundary. A missing user service bus, required executable, runtime
 library, CA bundle or effective kernel limit prevents the startup probe from passing.
 A shell that prohibits user service IPC or namespace creation can run the fixture

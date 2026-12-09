@@ -11,7 +11,8 @@ The current implementation is **partial**, not a complete MVP. Bus-Factor
 classification, Ghost detection, Cobweb attribution/classification and the
 Haunting Score are waiting for approval of the draft policies. They return
 explicit unavailable coverage, not invented results. See IMPLEMENTATION_STATUS.md.
-Fedora public scans require opt-in and an offline worker probe. See [public scanning](PUBLIC_SCANNING.md).
+The local launch targets request public scanning, which requires a successful
+offline worker probe on Fedora. See [public scanning](PUBLIC_SCANNING.md).
 
 ## 2. Architecture and responsibilities
 
@@ -187,16 +188,16 @@ signals 40, 10, 60, 20 with all four base weights produce
 
 ## 9. Launch, test and debug on Fedora
 
-Use the existing installed environment without dependency resolution:
+Use the existing installed environment:
 
 ```bash
-npm --prefix frontend run build
-.venv/bin/uvicorn graveyard.app:app --host 127.0.0.1 --port 8000
+make build
+make serve
 ```
 
-Open `http://127.0.0.1:8000`. Select a demo. Stop with Ctrl+C. For development,
-run `.venv/bin/uvicorn graveyard.app:app --host 127.0.0.1 --port 8000 --reload`
-and `npm --prefix frontend run dev` in separate terminals; open port 5173.
+Open `http://127.0.0.1:8000` and submit a public GitHub URL or select a demo.
+Stop with Ctrl+C. For development, run `make dev-api` and `make dev-ui` in
+separate terminals and open port 5173.
 
 For a terminal-only report:
 
