@@ -1,1 +1,0 @@
-"""Graveyard application package."""
