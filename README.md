@@ -5,6 +5,8 @@ unfamiliar repositories. Enter a chapel to browse a directory, select a headston
 to inspect a file, and follow a Tombstone to the commit evidence behind it.
 Graveyard flags files for review based on observed inactivity.
 
+![Graveyard showing a saved full-history investigation](docs/images/showcase.jpg)
+
 ## Try the interactive showcase
 
 The showcase needs Node 22.12–22.x and npm. It includes two saved reports produced
@@ -24,6 +26,10 @@ live analysis. See the [Kiroween submission brief](docs/KIROWEEN_SUBMISSION.md)
 for the draft entry, demo walkthrough, and remaining requirements.
 
 ## Current state
+
+**Available:** saved full- and limited-history cases, file inactivity evidence, coverage, contributor counts and JSON export. Live repository scans require the separate local Fedora edition.
+
+**Not available yet:** Bus-Factor classification, Ghosts, Cobwebs and the overall score. Missing evidence is treated as unknown, not as a diagnosis.
 
 The dashboard connects React to FastAPI jobs,
 Git history, Tombstones, contributor counts, coverage and validated JSON export.
